@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Face Tilt Quiz Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&amp;family=Quicksand:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+
+    .game-bg {
+      background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .game-bg::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle at 30% 40%, rgba(99, 102, 241, 0.15) 0%, transparent 50%),
+                  radial-gradient(circle at 70% 60%, rgba(236, 72, 153, 0.1) 0%, transparent 50%),
+                  radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.08) 0%, transparent 60%);
+      animation: nebula 20s ease-in-out infinite;
+      z-index: 0;
+    }
+
+    @keyframes nebula {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      50% { transform: rotate(10deg) scale(1.05); }
+    }
+
+    .content-layer { position: relative; z-index: 1; }
+
+    /* Floating particles */
+    .particle {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: floatUp linear infinite;
+      z-index: 0;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translateY(100%) scale(0); opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 0.5; }
+      100% { transform: translateY(-120%) scale(1); opacity: 0; }
+    }
+
+    /* Answer cards */
+    .answer-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .answer-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+
+    .answer-card.left-card::before {
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.3), rgba(99, 102, 241, 0.2));
+    }
+
+    .answer-card.right-card::before {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.3), rgba(239, 68, 68, 0.2));
+    }
+
+    .answer-card.active {
+      transform: scale(1.08);
+      border-color: rgba(255, 255, 255, 0.6);
+      box-shadow: 0 0 40px rgba(255, 255, 255, 0.2);
+    }
+
+    .answer-card.active::before { opacity: 1; }
+
+    .answer-card.selected-correct {
+      border-color: #34d399;
+      box-shadow: 0 0 50px rgba(52, 211, 153, 0.4);
+      animation: correctPulse 0.6s ease;
+    }
+
+    .answer-card.selected-wrong {
+      border-color: #f87171;
+      box-shadow: 0 0 50px rgba(248, 113, 113, 0.4);
+      animation: wrongShake 0.5s ease;
+    }
+
+    @keyframes correctPulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+      100% { transform: scale(1.05); }
+    }
+
+    @keyframes wrongShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-12px); }
+      40% { transform: translateX(12px); }
+      60% { transform: translateX(-8px); }
+      80% { transform: translateX(8px); }
+    }
+
+    /* Timer */
+    .timer-ring {
+      transition: stroke-dashoffset 1s linear;
+    }
+
+    /* Question card */
+    .question-card {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+    }
+
+    /* Camera preview */
+    .camera-container {
+      border-radius: 50%;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+      position: relative;
+    }
+
+    .camera-container video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    /* Tilt indicator */
+    .tilt-indicator {
+      position: absolute;
+      bottom: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 40px;
+      height: 4px;
+      border-radius: 2px;
+      background: #6366f1;
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .tilt-indicator.left {
+      transform: translateX(-50%) rotate(-25deg);
+      background: #22d3ee;
+    }
+
+    .tilt-indicator.right {
+      transform: translateX(-50%) rotate(25deg);
+      background: #ec4899;
+    }
+
+    /* Stars animation */
+    .star {
+      position: absolute;
+      pointer-events: none;
+      animation: starFall 1.5s ease-out forwards;
+      z-index: 50;
+      font-size: 24px;
+    }
+
+    @keyframes starFall {
+      0% { transform: translateY(0) rotate(0deg) scale(0); opacity: 1; }
+      50% { opacity: 1; transform: translateY(-60px) rotate(180deg) scale(1.2); }
+      100% { transform: translateY(80px) rotate(360deg) scale(0.3); opacity: 0; }
+    }
+
+    /* Result overlay */
+    .result-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    .result-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .result-box {
+      padding: 32px 48px;
+      border-radius: 24px;
+      text-align: center;
+      transform: scale(0.8);
+      transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .result-overlay.show .result-box {
+      transform: scale(1);
+    }
+
+    .result-correct {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.9), rgba(52, 211, 153, 0.9));
+      border: 2px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .result-wrong {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.9), rgba(248, 113, 113, 0.9));
+      border: 2px solid rgba(255, 255, 255, 0.3);
+    }
+
+    /* Start screen */
+    .start-btn {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      border: none;
+      border-radius: 16px;
+      padding: 18px 48px;
+      color: white;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4);
+      font-family: 'Baloo 2', cursive;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 40px rgba(99, 102, 241, 0.5);
+    }
+
+    /* Progress dots */
+    .progress-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.2);
+      transition: all 0.3s;
+    }
+
+    .progress-dot.done-correct { background: #34d399; }
+    .progress-dot.done-wrong { background: #f87171; }
+    .progress-dot.current { background: #6366f1; box-shadow: 0 0 12px rgba(99, 102, 241, 0.6); transform: scale(1.3); }
+
+    /* Score screen */
+    .score-circle {
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      font-weight: 800;
+      color: white;
+      position: relative;
+    }
+
+    .score-circle::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: conic-gradient(#6366f1, #8b5cf6, #ec4899, #6366f1);
+      z-index: -1;
+      animation: spinGlow 3s linear infinite;
+    }
+
+    @keyframes spinGlow {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Instruction pulse */
+    @keyframes instructPulse {
+      0%, 100% { opacity: 0.7; }
+      50% { opacity: 1; }
+    }
+
+    .instruct-pulse { animation: instructPulse 2s ease-in-out infinite; }
+
+    /* Head tilt arrows */
+    .tilt-arrow {
+      transition: all 0.3s;
+      opacity: 0.4;
+    }
+    .tilt-arrow.active {
+      opacity: 1;
+      transform: scale(1.3);
+    }
+
+    /* Countdown number animation */
+    @keyframes countPop {
+      0% { transform: scale(1.5); opacity: 0; }
+      50% { transform: scale(1); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div id="app" class="game-bg h-full w-full flex items-center justify-center" style="font-family: 'Baloo 2', cursive;"><!-- Floating particles container -->
+   <div id="particles" class="absolute inset-0 overflow-hidden pointer-events-none z-0"></div><!-- CONTENT -->
+   <div class="content-layer w-full h-full flex flex-col items-center justify-center p-4"><!-- START SCREEN -->
+    <div id="startScreen" class="flex flex-col items-center gap-6 text-center">
+     <div style="font-size: 56px;">
+      🧠
+     </div>
+     <h1 id="gameTitle" class="text-3xl md:text-5xl font-extrabold text-white leading-tight" style="text-shadow: 0 4px 20px rgba(99,102,241,0.4);">Trò Chơi Nghiêng Đầu</h1>
+     <p class="text-white/70 text-base md:text-lg max-w-md" style="font-family: 'Quicksand', sans-serif;">Sử dụng camera để nhận diện khuôn mặt.<br>
+       Nghiêng đầu sang <span class="text-cyan-400 font-bold">trái</span> hoặc <span class="text-pink-400 font-bold">phải</span> để chọn đáp án!</p>
+     <div class="flex items-center gap-3 text-white/50 text-sm instruct-pulse" style="font-family: 'Quicksand', sans-serif;"><span>⬅️ Nghiêng trái = Đáp án trái</span> <span>|</span> <span>Đáp án phải = Nghiêng phải ➡️</span>
+     </div><button id="startBtn" class="start-btn mt-4" onclick="startGame()"> 🎮 Bắt Đầu Chơi </button>
+     <p id="cameraStatus" class="text-white/40 text-sm" style="font-family: 'Quicksand', sans-serif;"></p>
+    </div><!-- GAME SCREEN -->
+    <div id="gameScreen" class="hidden w-full h-full flex flex-col items-center justify-between py-3 px-2 md:px-8" style="max-width: 900px;"><!-- Top bar: progress, timer, camera -->
+     <div class="w-full flex items-center justify-between mb-2"><!-- Progress -->
+      <div class="flex items-center gap-2"><span class="text-white/60 text-sm font-semibold" style="font-family: 'Quicksand', sans-serif;">Câu</span>
+       <div id="progressDots" class="flex gap-2"></div>
+      </div><!-- Timer -->
+      <div class="relative flex items-center justify-center" style="width:56px; height:56px;">
+       <svg width="56" height="56" viewbox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="4" /> <circle id="timerRing" cx="28" cy="28" r="24" fill="none" stroke="#6366f1" stroke-width="4" stroke-linecap="round" class="timer-ring" style="stroke-dasharray: 150.8; stroke-dashoffset: 0; transform: rotate(-90deg); transform-origin: center;" />
+       </svg><span id="timerText" class="absolute text-white font-bold text-lg">15</span>
+      </div><!-- Camera -->
+      <div class="camera-container" style="width:56px; height:56px;">
+       <video id="video" autoplay playsinline muted></video>
+       <div id="tiltIndicator" class="tilt-indicator"></div>
+      </div>
+     </div><!-- Question area -->
+     <div class="w-full flex-1 flex flex-col items-center justify-center gap-4"><!-- Question number + score -->
+      <div class="flex items-center gap-4"><span id="questionNum" class="text-indigo-400 font-bold text-sm" style="font-family: 'Quicksand', sans-serif;">Câu 1/5</span> <span id="scoreDisplay" class="text-yellow-400 font-bold text-sm">⭐ 0</span>
+      </div><!-- Question card -->
+      <div class="question-card w-full p-5 md:p-7 text-center">
+       <p id="questionText" class="text-white text-lg md:text-xl font-semibold leading-relaxed" style="font-family: 'Quicksand', sans-serif;"></p>
+      </div><!-- Answer area -->
+      <div class="w-full flex items-stretch gap-4 md:gap-8"><!-- Left answer -->
+       <div class="flex-1 flex flex-col items-center gap-2">
+        <div class="tilt-arrow text-cyan-400" id="arrowLeft">
+         <svg width="32" height="32" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline>
+         </svg>
+        </div>
+        <div id="leftCard" class="answer-card left-card w-full p-5 md:p-8 text-center cursor-pointer" onclick="selectAnswer('left')"><span id="leftLabel" class="text-cyan-300 text-xl md:text-2xl font-bold"></span>
+        </div><span class="text-white/40 text-xs" style="font-family: 'Quicksand', sans-serif;">⬅️ Nghiêng trái</span>
+       </div><!-- Divider -->
+       <div class="flex items-center">
+        <div class="w-px h-24 bg-white/10"></div>
+       </div><!-- Right answer -->
+       <div class="flex-1 flex flex-col items-center gap-2">
+        <div class="tilt-arrow text-pink-400" id="arrowRight">
+         <svg width="32" height="32" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline>
+         </svg>
+        </div>
+        <div id="rightCard" class="answer-card right-card w-full p-5 md:p-8 text-center cursor-pointer" onclick="selectAnswer('right')"><span id="rightLabel" class="text-pink-300 text-xl md:text-2xl font-bold"></span>
+        </div><span class="text-white/40 text-xs" style="font-family: 'Quicksand', sans-serif;">Nghiêng phải ➡️</span>
+       </div>
+      </div><!-- Tilt status -->
+      <div id="tiltStatus" class="text-white/50 text-sm mt-1" style="font-family: 'Quicksand', sans-serif;">
+       Nghiêng đầu để chọn đáp án...
+      </div>
+     </div>
+    </div><!-- RESULT SCREEN -->
+    <div id="resultScreen" class="hidden flex flex-col items-center gap-6 text-center">
+     <div style="font-size: 56px;">
+      🏆
+     </div>
+     <h2 class="text-3xl md:text-4xl font-extrabold text-white">Kết Quả</h2>
+     <div class="score-circle" style="background: rgba(255,255,255,0.1);"><span id="finalScore">0/5</span>
+     </div>
+     <p id="finalMessage" class="text-white/80 text-lg" style="font-family: 'Quicksand', sans-serif;"></p>
+     <div id="resultDetails" class="flex flex-col gap-2 text-left w-full max-w-sm"></div><button class="start-btn mt-4" onclick="resetGame()">🔄 Chơi Lại</button>
+    </div>
+   </div><!-- Result overlay (correct/wrong per question) -->
+   <div id="resultOverlay" class="result-overlay">
+    <div id="resultBox" class="result-box">
+     <p id="resultText" class="text-white text-xl md:text-2xl font-bold"></p>
+    </div>
+   </div><!-- Stars container -->
+   <div id="starsContainer" class="absolute inset-0 pointer-events-none z-50 overflow-hidden"></div>
+  </div>
+  <canvas id="faceCanvas" style="display:none;"></canvas>
+  <script>
+    // ===== CONFIG & STATE =====
+    const defaultConfig = {
+      game_title: 'Trò Chơi Nghiêng Đầu',
+      correct_message: 'Xin chúc mừng bạn, câu trả lời chính xác! 🎉',
+      wrong_message: 'Rất tiếc, câu trả lời chưa đúng 😢',
+      background_color: '#0f0c29',
+      surface_color: '#302b63',
+      text_color: '#ffffff',
+      accent_color: '#6366f1',
+      highlight_color: '#ec4899',
+      font_family: 'Baloo 2',
+      font_size: 16
+    };
+
+    // Questions data
+    const questions = [
+      {
+        text: 'Trong hình thức sinh sản vô tính, cá thể con được tạo ra có đặc điểm di truyền hoàn toàn giống với cá thể mẹ.',
+        left: 'Đúng', right: 'Sai', answer: 'left'
+      },
+      {
+        text: 'Trinh sinh là hình thức sinh sản vô tính mà trứng không qua thụ tinh vẫn phát triển thành cá thể mới.',
+        left: 'Đúng', right: 'Sai', answer: 'left'
+      },
+      {
+        text: 'Sinh sản hữu tính ở thực vật gồm 3 quá trình.',
+        left: 'Đúng', right: 'Sai', answer: 'right'
+      },
+      {
+        text: 'Sinh sản hữu tính ở thực vật luôn cần có sự kết hợp giữa giao tử đực và giao tử cái.',
+        left: 'Đúng', right: 'Sai', answer: 'left'
+      },
+      {
+        text: 'Sinh sản hữu tính giúp tạo ra các cá thể con giống hệt nhau về mặt di truyền.',
+        left: 'Đúng', right: 'Sai', answer: 'right'
+      }
+    ];
+
+    let currentQuestion = 0;
+    let score = 0;
+    let answers = [];
+    let timerInterval = null;
+    let timeLeft = 15;
+    let isAnswered = false;
+    let videoStream = null;
+    let faceDetectionInterval = null;
+    let audioCtx = null;
+    let musicNodes = [];
+    let currentTilt = 'none'; // 'left', 'right', 'none'
+    let tiltHoldTime = 0;
+    const TILT_THRESHOLD = 800; // ms to hold tilt to confirm answer
+
+    // ===== ELEMENT SDK =====
+    function applyConfig(config) {
+      const title = config.game_title || defaultConfig.game_title;
+      const el = document.getElementById('gameTitle');
+      if (el) el.textContent = title;
+    }
+
+    window.elementSdk.init({
+      defaultConfig,
+      onConfigChange: async (config) => { applyConfig(config); },
+      mapToCapabilities: (config) => ({
+        recolorables: [
+          { get: () => config.background_color || defaultConfig.background_color, set: (v) => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+          { get: () => config.surface_color || defaultConfig.surface_color, set: (v) => { config.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+          { get: () => config.text_color || defaultConfig.text_color, set: (v) => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+          { get: () => config.accent_color || defaultConfig.accent_color, set: (v) => { config.accent_color = v; window.elementSdk.setConfig({ accent_color: v }); } },
+          { get: () => config.highlight_color || defaultConfig.highlight_color, set: (v) => { config.highlight_color = v; window.elementSdk.setConfig({ highlight_color: v }); } }
+        ],
+        borderables: [],
+        fontEditable: {
+          get: () => config.font_family || defaultConfig.font_family,
+          set: (v) => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); }
+        },
+        fontSizeable: {
+          get: () => config.font_size || defaultConfig.font_size,
+          set: (v) => { config.font_size = v; window.elementSdk.setConfig({ font_size: v }); }
+        }
+      }),
+      mapToEditPanelValues: (config) => new Map([
+        ['game_title', config.game_title || defaultConfig.game_title],
+        ['correct_message', config.correct_message || defaultConfig.correct_message],
+        ['wrong_message', config.wrong_message || defaultConfig.wrong_message]
+      ])
+    });
+
+    // ===== PARTICLES =====
+    function createParticles() {
+      const container = document.getElementById('particles');
+      const colors = ['#6366f1', '#8b5cf6', '#ec4899', '#22d3ee', '#fbbf24'];
+      for (let i = 0; i < 20; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const size = Math.random() * 6 + 2;
+        p.style.width = size + 'px';
+        p.style.height = size + 'px';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.background = colors[Math.floor(Math.random() * colors.length)];
+        p.style.animationDuration = (Math.random() * 10 + 8) + 's';
+        p.style.animationDelay = (Math.random() * 10) + 's';
+        container.appendChild(p);
+      }
+    }
+    createParticles();
+
+    // ===== MUSIC (Web Audio API) =====
+    function startMusic() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+      // Fun upbeat background music using oscillators
+      function playNote(freq, startTime, duration, type, gainVal) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || 'square';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal || 0.04, startTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + duration);
+        musicNodes.push(osc);
+      }
+
+      // Melody pattern - cheerful and upbeat loop
+      const bpm = 140;
+      const beat = 60 / bpm;
+      const melody = [
+        523, 587, 659, 784, 659, 587, 523, 440,
+        523, 659, 784, 880, 784, 659, 523, 587,
+        392, 440, 523, 587, 523, 440, 392, 349,
+        440, 523, 587, 659, 587, 523, 440, 523
+      ];
+
+      const bass = [262, 262, 330, 330, 349, 349, 392, 392];
+
+      function scheduleLoop(offset) {
+        const now = audioCtx.currentTime + offset;
+        // Melody
+        melody.forEach((note, i) => {
+          playNote(note, now + i * beat * 0.5, beat * 0.45, 'square', 0.03);
+        });
+        // Bass
+        bass.forEach((note, i) => {
+          playNote(note, now + i * beat * 2, beat * 1.8, 'triangle', 0.06);
+        });
+        // Hi-hat rhythm
+        for (let i = 0; i < 32; i++) {
+          const hh = audioCtx.createOscillator();
+          const hhGain = audioCtx.createGain();
+          hh.type = 'square';
+          hh.frequency.value = 8000 + Math.random() * 2000;
+          hhGain.gain.setValueAtTime(0.008, now + i * beat * 0.5);
+          hhGain.gain.exponentialRampToValueAtTime(0.001, now + i * beat * 0.5 + 0.05);
+          hh.connect(hhGain);
+          hhGain.connect(audioCtx.destination);
+          hh.start(now + i * beat * 0.5);
+          hh.stop(now + i * beat * 0.5 + 0.05);
+          musicNodes.push(hh);
+        }
+      }
+
+      // Schedule multiple loops
+      const loopDuration = melody.length * beat * 0.5;
+      for (let i = 0; i < 8; i++) {
+        scheduleLoop(i * loopDuration);
+      }
+    }
+
+    function stopMusic() {
+      if (audioCtx) {
+        musicNodes.forEach(n => { try { n.stop(); } catch(e) {} });
+        musicNodes = [];
+        audioCtx.close();
+        audioCtx = null;
+      }
+    }
+
+    // Correct/wrong sounds
+    function playCorrectSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [523, 659, 784, 1047].forEach((f, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.12, now + i * 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.1);
+        osc.stop(now + i * 0.1 + 0.3);
+      });
+    }
+
+    function playWrongSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [300, 250].forEach((f, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.08, now + i * 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.4);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.2);
+        osc.stop(now + i * 0.2 + 0.4);
+      });
+    }
+
+    // ===== CAMERA & FACE DETECTION =====
+    async function setupCamera() {
+      const status = document.getElementById('cameraStatus');
+      try {
+        status.textContent = '📷 Đang kết nối camera...';
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }
+        });
+        videoStream = stream;
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        status.textContent = '✅ Camera sẵn sàng!';
+        status.style.color = '#34d399';
+        return true;
+      } catch (e) {
+        status.textContent = '⚠️ Không thể truy cập camera. Bạn có thể nhấn vào đáp án để chọn.';
+        status.style.color = '#fbbf24';
+        return false;
+      }
+    }
+
+    // Simple face detection using canvas brightness analysis
+    // We detect head tilt by comparing left vs right brightness of face region
+    function startFaceDetection() {
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('faceCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 160;
+      canvas.height = 120;
+
+      let prevLeftBrightness = 0;
+      let prevRightBrightness = 0;
+      let tiltStartTime = 0;
+
+      faceDetectionInterval = setInterval(() => {
+        if (isAnswered) return;
+
+        try {
+          ctx.drawImage(video, 0, 0, 160, 120);
+          const imageData = ctx.getImageData(0, 0, 160, 120);
+          const data = imageData.data;
+
+          // Analyze the middle third vertically (face area)
+          const startY = 20;
+          const endY = 100;
+          const midX = 80;
+
+          let leftSum = 0, rightSum = 0;
+          let leftCount = 0, rightCount = 0;
+
+          // Calculate average brightness for left and right halves
+          for (let y = startY; y < endY; y++) {
+            for (let x = 20; x < midX; x++) {
+              const idx = (y * 160 + x) * 4;
+              leftSum += (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+              leftCount++;
+            }
+            for (let x = midX; x < 140; x++) {
+              const idx = (y * 160 + x) * 4;
+              rightSum += (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+              rightCount++;
+            }
+          }
+
+          const leftBrightness = leftSum / leftCount;
+          const rightBrightness = rightSum / rightCount;
+
+          // Smooth values
+          const smoothLeft = leftBrightness * 0.4 + prevLeftBrightness * 0.6;
+          const smoothRight = rightBrightness * 0.4 + prevRightBrightness * 0.6;
+          prevLeftBrightness = smoothLeft;
+          prevRightBrightness = smoothRight;
+
+          const diff = smoothLeft - smoothRight;
+          const threshold = 6; // Brightness difference threshold
+
+          const indicator = document.getElementById('tiltIndicator');
+          const arrowLeft = document.getElementById('arrowLeft');
+          const arrowRight = document.getElementById('arrowRight');
+          const leftCard = document.getElementById('leftCard');
+          const rightCard = document.getElementById('rightCard');
+          const tiltStatusEl = document.getElementById('tiltStatus');
+
+          let detectedTilt = 'none';
+
+          // Note: video is mirrored, so brightness patterns are inverted
+          if (diff > threshold) {
+            detectedTilt = 'right'; // More light on left side of canvas = tilting right (mirrored)
+          } else if (diff < -threshold) {
+            detectedTilt = 'left';
+          }
+
+          // Update visual indicators
+          indicator.className = 'tilt-indicator ' + (detectedTilt !== 'none' ? detectedTilt : '');
+          arrowLeft.className = 'tilt-arrow text-cyan-400' + (detectedTilt === 'left' ? ' active' : '');
+          arrowRight.className = 'tilt-arrow text-pink-400' + (detectedTilt === 'right' ? ' active' : '');
+
+          leftCard.classList.toggle('active', detectedTilt === 'left');
+          rightCard.classList.toggle('active', detectedTilt === 'right');
+
+          // Track tilt hold duration
+          if (detectedTilt !== 'none' && detectedTilt === currentTilt) {
+            tiltHoldTime += 100;
+            const progress = Math.min(tiltHoldTime / TILT_THRESHOLD * 100, 100);
+            const direction = detectedTilt === 'left' ? 'trái' : 'phải';
+            tiltStatusEl.innerHTML = `Đang nghiêng ${direction}... <span style="color:#fbbf24">${Math.round(progress)}%</span>`;
+
+            if (tiltHoldTime >= TILT_THRESHOLD && !isAnswered) {
+              selectAnswer(detectedTilt);
+            }
+          } else {
+            currentTilt = detectedTilt;
+            tiltHoldTime = 0;
+            if (detectedTilt === 'none') {
+              tiltStatusEl.textContent = 'Nghiêng đầu để chọn đáp án...';
+            }
+          }
+
+        } catch (e) {
+          // Canvas security or other error - silently continue
+        }
+      }, 100);
+    }
+
+    function stopFaceDetection() {
+      if (faceDetectionInterval) {
+        clearInterval(faceDetectionInterval);
+        faceDetectionInterval = null;
+      }
+    }
+
+    // ===== STARS EFFECT =====
+    function showStars() {
+      const container = document.getElementById('starsContainer');
+      for (let i = 0; i < 30; i++) {
+        const star = document.createElement('div');
+        star.className = 'star';
+        star.textContent = '⭐';
+        star.style.left = Math.random() * 100 + '%';
+        star.style.top = Math.random() * 80 + 20 + '%';
+        star.style.fontSize = (Math.random() * 20 + 16) + 'px';
+        star.style.animationDelay = (Math.random() * 0.8) + 's';
+        star.style.animationDuration = (Math.random() * 1 + 1) + 's';
+        container.appendChild(star);
+        setTimeout(() => star.remove(), 2500);
+      }
+    }
+
+    // ===== GAME LOGIC =====
+    async function startGame() {
+      startMusic();
+      await setupCamera();
+
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+
+      currentQuestion = 0;
+      score = 0;
+      answers = [];
+      updateProgressDots();
+      loadQuestion();
+      startFaceDetection();
+    }
+
+    function loadQuestion() {
+      isAnswered = false;
+      timeLeft = 15;
+      currentTilt = 'none';
+      tiltHoldTime = 0;
+
+      const q = questions[currentQuestion];
+      document.getElementById('questionText').textContent = q.text;
+      document.getElementById('leftLabel').textContent = q.left;
+      document.getElementById('rightLabel').textContent = q.right;
+      document.getElementById('questionNum').textContent = `Câu ${currentQuestion + 1}/5`;
+      document.getElementById('scoreDisplay').textContent = `⭐ ${score}`;
+      document.getElementById('tiltStatus').textContent = 'Nghiêng đầu để chọn đáp án...';
+
+      // Reset card states
+      const leftCard = document.getElementById('leftCard');
+      const rightCard = document.getElementById('rightCard');
+      leftCard.className = 'answer-card left-card w-full p-5 md:p-8 text-center cursor-pointer';
+      rightCard.className = 'answer-card right-card w-full p-5 md:p-8 text-center cursor-pointer';
+
+      updateProgressDots();
+      updateTimer();
+      startTimer();
+    }
+
+    function updateProgressDots() {
+      const container = document.getElementById('progressDots');
+      container.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'progress-dot';
+        if (i < answers.length) {
+          dot.classList.add(answers[i] ? 'done-correct' : 'done-wrong');
+        } else if (i === currentQuestion) {
+          dot.classList.add('current');
+        }
+        container.appendChild(dot);
+      }
+    }
+
+    function updateTimer() {
+      document.getElementById('timerText').textContent = timeLeft;
+      const circumference = 150.8;
+      const offset = circumference * (1 - timeLeft / 15);
+      const ring = document.getElementById('timerRing');
+      ring.style.strokeDashoffset = offset;
+
+      // Color changes
+      if (timeLeft <= 5) {
+        ring.style.stroke = '#ef4444';
+      } else if (timeLeft <= 10) {
+        ring.style.stroke = '#fbbf24';
+      } else {
+        ring.style.stroke = '#6366f1';
+      }
+    }
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (isAnswered) return;
+        timeLeft--;
+        updateTimer();
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          // Time's up - mark as wrong
+          handleAnswer(null);
+        }
+      }, 1000);
+    }
+
+    function selectAnswer(side) {
+      if (isAnswered) return;
+      isAnswered = true;
+      clearInterval(timerInterval);
+
+      const q = questions[currentQuestion];
+      const isCorrect = side === q.answer;
+
+      answers.push(isCorrect);
+      if (isCorrect) score++;
+
+      // Visual feedback on cards
+      const leftCard = document.getElementById('leftCard');
+      const rightCard = document.getElementById('rightCard');
+
+      if (side === 'left') {
+        leftCard.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+      } else {
+        rightCard.classList.add(isCorrect ? 'selected-correct' : 'selected-wrong');
+      }
+
+      document.getElementById('scoreDisplay').textContent = `⭐ ${score}`;
+
+      showResult(isCorrect);
+    }
+
+    function handleAnswer(side) {
+      if (isAnswered) return;
+      isAnswered = true;
+
+      answers.push(false);
+      showResult(false);
+    }
+
+    function showResult(isCorrect) {
+      const overlay = document.getElementById('resultOverlay');
+      const box = document.getElementById('resultBox');
+      const text = document.getElementById('resultText');
+      const config = window.elementSdk.config || defaultConfig;
+
+      if (isCorrect) {
+        box.className = 'result-box result-correct';
+        text.textContent = config.correct_message || defaultConfig.correct_message;
+        showStars();
+        playCorrectSound();
+      } else {
+        box.className = 'result-box result-wrong';
+        text.textContent = config.wrong_message || defaultConfig.wrong_message;
+        playWrongSound();
+      }
+
+      overlay.classList.add('show');
+      updateProgressDots();
+
+      setTimeout(() => {
+        overlay.classList.remove('show');
+        setTimeout(() => {
+          if (currentQuestion < questions.length - 1) {
+            currentQuestion++;
+            loadQuestion();
+          } else {
+            showFinalResults();
+          }
+        }, 300);
+      }, 2500);
+    }
+
+    function showFinalResults() {
+      stopFaceDetection();
+      stopMusic();
+
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('resultScreen').classList.remove('hidden');
+
+      document.getElementById('finalScore').textContent = `${score}/5`;
+
+      let msg = '';
+      if (score === 5) msg = '🎉 Xuất sắc! Bạn trả lời đúng tất cả!';
+      else if (score >= 4) msg = '👏 Tuyệt vời! Gần như hoàn hảo!';
+      else if (score >= 3) msg = '👍 Khá tốt! Tiếp tục cố gắng nhé!';
+      else if (score >= 2) msg = '💪 Cần ôn lại thêm một chút!';
+      else msg = '📚 Hãy ôn tập lại và thử lại nhé!';
+      document.getElementById('finalMessage').textContent = msg;
+
+      // Show details
+      const details = document.getElementById('resultDetails');
+      details.innerHTML = '';
+      questions.forEach((q, i) => {
+        const correct = answers[i];
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-3 p-3 rounded-xl';
+        div.style.background = correct ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)';
+        div.innerHTML = `
+          <span class="text-lg">${correct ? '✅' : '❌'}</span>
+          <span class="text-white/80 text-sm flex-1" style="font-family:'Quicksand',sans-serif;">Câu ${i + 1}: ${q.text.substring(0, 50)}...</span>
+          <span class="text-xs font-bold ${correct ? 'text-green-400' : 'text-red-400'}">${q[q.answer]}</span>
+        `;
+        details.appendChild(div);
+      });
+
+      if (score >= 4) showStars();
+    }
+
+    function resetGame() {
+      document.getElementById('resultScreen').classList.add('hidden');
+      document.getElementById('startScreen').classList.remove('hidden');
+      currentQuestion = 0;
+      score = 0;
+      answers = [];
+      document.getElementById('cameraStatus').textContent = '';
+    }
+
+    // Initial setup
+    lucide.createIcons();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9e10253842b304de',t:'MTc3NDI5NzMxNy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
